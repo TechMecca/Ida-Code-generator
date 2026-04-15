@@ -907,6 +907,7 @@ class DetoursFunctionAnalyzer:
             
             if self.settings.get("include_detours_code"):
                 lines.append(f"INSTALL_HOOK_ADDRESS({safe_func_name}, 0x{ea:X});")
+                lines.append(f"ByteWeaver::MemoryManager::ApplyMod(\"{safe_func_name}\");")
             
             return "\n".join(lines)
             
@@ -1174,7 +1175,7 @@ class CodeGenPlugin(idaapi.plugin_t):
     flags = idaapi.PLUGIN_KEEP
     comment = "Code Generator - Generate Detours hooks and calling functions"
     help = "Generate code for hooking and calling functions with customizable settings"
-    wanted_name = "Code Generator"=
+    wanted_name = "Code Generator"
     
     def __init__(self):
         super().__init__()
