@@ -1,7 +1,9 @@
 # 🧠 IDA Code Generator (Function Wrapper & Detour Plugin)
 
 A plugin for **IDA Pro 9.1** that automatically generates ready-to-use C/C++ code for interacting with analyzed functions.
-It supports both **direct function calling wrappers** and **detouring/hooking stubs**, making it easier to integrate reverse-engineered code into real projects.
+It supports both **direct function calling wrappers** and **detouring/hooking stubs** with multiple hooking frameworks: **Windows Detours**, **MinHook**, and **ByteWeaver**.
+
+Making it easier to integrate reverse-engineered code into real projects.
 
 ---
 
@@ -9,11 +11,16 @@ It supports both **direct function calling wrappers** and **detouring/hooking st
 
 * 🔌 Native **IDA Pro 9.1 plugin integration**
 * 🧩 Generates **C/C++ callable wrappers** for identified functions
-* 🪝 Generates **detour / hook templates** for function interception
-* ⚙️ Automates repetitive reverse engineering boilerplate
+* 🪝 Generates **hook/detour templates** with multiple framework support:
+  * **Windows Detours** - Microsoft's detour framework
+  * **MinHook** - Minimal x86/x64 API Hooking Library
+  * **ByteWeaver** - Macro-based memory hooking framework
+* ⚙️ **Auto-save settings** that persist across IDA restarts
 * 📄 Converts IDA-analyzed functions into reusable project code
 * 🧠 Works directly from disassembled function context
 * 💡 Speeds up binary integration and runtime patching workflows
+* 🔍 Intelligent parameter naming (a1, a2, a3, etc. for unnamed parameters)
+* ✨ Support for `__thiscall`, `__cdecl`, `__stdcall`, `__fastcall` calling conventions
 
 ---
 
@@ -26,27 +33,62 @@ When analyzing a binary in IDA, this plugin can:
 It produces clean code that allows you to call reverse-engineered functions directly from your own project:
 
 ```cpp
-int __stdcall sub_401000(int a1, int a2)
+DWORD __cdecl MyFunction(int a1, const char* a2)
 {
-    return ((int(__stdcall*)(int, int))0x401000)(a1, a2);
+    return ((decltype(&MyFunction))(0x401000))(a1, a2);
 }
 ```
 
 ---
 
-### 2. Generate Detour / Hook Stubs
+### 2. Generate Hook/Detour Stubs
 
-It can also generate hook templates for redirecting execution flow:
+It can generate hook templates for **multiple frameworks**:
 
+#### Windows Detours:
 ```cpp
-typedef int(__stdcall* t_sub_401000)(int a1, int a2);
-t_sub_401000 o_sub_401000;
+typedef DWORD (__cdecl* OriginalMyFunctionFn_t)(int a1, const char* a2);
+OriginalMyFunctionFn_t OriginalMyFunction = NULL;
 
-int __stdcall hk_sub_401000(int a1, int a2)
+DWORD __cdecl MyFunctionHk(int a1, const char* a2)
 {
     // custom logic here
-    return o_sub_401000(a1, a2);
+    return OriginalMyFunction(a1, a2);
 }
+
+DetourTransactionBegin();
+DetourUpdateThread(GetCurrentThread());
+DetourAttach((PVOID*)&OriginalMyFunction, (PVOID)MyFunctionHk);
+DetourTransactionCommit();
+```
+
+#### MinHook:
+```cpp
+typedef DWORD (__cdecl* OriginalMyFunctionFn_t)(int a1, const char* a2);
+OriginalMyFunctionFn_t OriginalMyFunction = nullptr;
+
+DWORD __cdecl MyFunctionHk(int a1, const char* a2)
+{
+    // custom logic here
+    return OriginalMyFunction(a1, a2);
+}
+
+MH_Initialize();
+MH_CreateHook((LPVOID)0x401000, (LPVOID)MyFunctionHk, (LPVOID*)&OriginalMyFunction);
+MH_EnableHook((LPVOID)0x401000);
+```
+
+#### ByteWeaver:
+```cpp
+DECLARE_HOOK_SIMPLE(MyFunction, DWORD, __cdecl, int a1, const char* a2);
+
+DWORD __cdecl MyFunctionHook(int a1, const char* a2)
+{
+    // custom logic here
+    return MyFunctionOriginal(a1, a2);
+}
+
+INSTALL_HOOK_ADDRESS(MyFunction, 0x401000);
 ```
 
 ---
@@ -56,7 +98,10 @@ int __stdcall hk_sub_401000(int a1, int a2)
 * IDA Pro **9.1**
 * IDAPython enabled
 * C/C++ compiler (for integrating generated output)
-* Optional: hooking library (MinHook, Detours, etc.)
+* Optional: Hooking library based on your choice:
+  - **Windows Detours** - Microsoft Detours library
+  - **MinHook** - Minimal API Hooking Library
+  - **ByteWeaver** - Custom memory hooking framework by @0xKate
 
 ---
 
@@ -88,20 +133,35 @@ Edit → Plugins → Code Generator
 
 1. Load a binary in IDA Pro
 2. Wait for auto-analysis to complete
-3. Select a function or location
-4. Run the plugin:
+3. Position cursor in a function
 
-```
-Edit → Plugins → Code Generator
-```
 
-5. Choose output type:
 
-* Function Call Wrapper
-* Hook / Detour Stub
-* Full function export list (if supported)
+5. Choose your hook framework:
 
-6. Copy generated code into your project
+* **Windows Detours** - For Microsoft Detours library
+* **MinHook** - For Minimal API Hooking
+* **ByteWeaver** - For macro-based hooking
+
+6. Configure settings as needed (auto-saves!)
+7. Click "Generate Detours Hook" or "Generate Calling Function"
+8. Copy generated code into your project
+
+---
+
+## ⚙️ Settings
+
+The plugin includes comprehensive settings that **auto-save** and persist across IDA restarts:
+
+### Output Options
+* **Hook Framework** - Select between Windows Detours, MinHook, or ByteWeaver
+* **Include Comments in Generated Code** - Add/remove TODO comments
+* **Include Typedef Declarations** - Include function pointer typedefs
+* **Include Original Signature Comment** - Show original IDA signature
+
+### Hook Options
+* **Include Framework Setup Code** - Include initialization/hook attachment code
+* **Auto-Copy Generated Code to Clipboard** - Automatically copy to clipboard on generation
 
 ---
 
@@ -111,9 +171,11 @@ The plugin leverages **IDAPython APIs** to:
 
 * Identify selected or discovered functions
 * Extract function signatures (where possible)
-* Read addresses, calling conventions, and arguments
+* Detect calling conventions and parameters
+* Read addresses and type information
 * Generate structured C/C++ code templates
-* Output ready-to-use integration snippets
+* Support multiple hooking frameworks
+* Auto-persist settings to IDA database
 
 It bridges the gap between:
 
@@ -126,7 +188,8 @@ It bridges the gap between:
 ## 📂 File Structure
 
 ```
-ida_Code_generator.py   # Main IDA Pro 9.1 plugin
+ida_code_gen_with_settings.py    # Main IDA Pro 9.1 plugin with multi-framework support
+README.md                        # This file
 ```
 
 ---
@@ -138,7 +201,21 @@ ida_Code_generator.py   # Main IDA Pro 9.1 plugin
 * Malware analysis and behavioral redirection
 * Binary API reconstruction
 * Rapid prototyping of function interfaces
-* Hooking and detouring runtime behavior
+* Runtime hooking and detouring
+* Integration of reverse-engineered code into custom tools
+
+---
+
+## 🔧 Framework Comparison
+
+| Feature | Windows Detours | MinHook | ByteWeaver |
+|---------|-----------------|---------|-----------|
+| **Setup Complexity** | Medium | Low | Low |
+| **Macro-Based** | No | No | Yes |
+| **Microsoft** | Yes | No | No |
+| **Typedef Support** | Yes | Yes | Yes |
+| **x86/x64** | Yes | Yes | Yes |
+| **Type Safety** | High | High | High |
 
 ---
 
@@ -160,8 +237,9 @@ Ideas for improvement:
 
 * Better type inference from IDA signatures
 * Improved calling convention detection
-* Support for additional hook frameworks
-* Export formats (JSON, LLVM IR, etc.)
+* Additional hooking framework support
+* Export formats (JSON, etc.)
+* Batch code generation
 
 ---
 
@@ -169,7 +247,7 @@ Ideas for improvement:
 
 The MIT License (MIT)
 
-Copyright (c) 2011-2026 The Bootstrap Authors
+Copyright (c) 2025 Tech Mecca
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -194,3 +272,8 @@ THE SOFTWARE.
 ## 🔗 Notes
 
 This plugin is designed for **IDA Pro 9.1**, but may be adaptable to other versions with minor API adjustments.
+
+### Version History
+
+* **v2.1.0** - Added auto-save settings, MinHook support, ByteWeaver support
+* **v2.0.0** - Initial release with Windows Detours support
